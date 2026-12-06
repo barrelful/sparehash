@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Callable, Final, Literal, TypedDict, cast
 
 BLOCKERS: Final = ("battery", "gaming", "manual", "thermal")
+EXTERNAL_BLOCKER: Final = "external"
 MIN_DWELL_SECONDS: Final = 60.0
 # Fixed production default. The environment override is resolved at construction
 # time, never at import time, so a hostile process environment cannot redirect the
@@ -125,7 +126,7 @@ class BlockerState:
 
     @staticmethod
     def _require_name(name: str) -> None:
-        if name not in BLOCKERS:
+        if name not in BLOCKERS and name != EXTERNAL_BLOCKER:
             raise ValueError(f"unknown blocker: {name}")
 
     @staticmethod
@@ -140,6 +141,8 @@ class BlockerState:
                     return MINING_PAUSED_MANUALLY
                 case "thermal":
                     return MINING_STOPPED_THERMAL
+                case "external":
+                    return "Mining stopped: external policy has no current authorization."
                 case _:
                     raise ValueError(f"unknown blocker: {name}")
         return MINING_STARTED

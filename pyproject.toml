@@ -29,8 +29,7 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
     "Topic :: System :: Systems Administration",
 ]
-# Runtime is standard-library only. Do not add runtime dependencies here.
-dependencies = []
+dependencies = ["urllib3>=2.8.0,<3"]
 
 [project.scripts]
 sparehash = "sparehash.__main__:main"
@@ -42,6 +41,7 @@ Issues = "https://github.com/barrelful/sparehash/issues"
 
 [dependency-groups]
 dev = [
+    "hypothesis>=6.170.29,<7",
     "mypy>=1.11",
     "pytest>=8.3",
     "ruff>=0.6",

@@ -17,7 +17,8 @@ def test_package_checker_distinguishes_complete_source_asset(tmp_path: Path) -> 
         wheel.writestr("sparehash/example.py", b"# module\n")
         wheel.writestr("sparehash/THIRD_PARTY_NOTICES.md", b"attribution fixture\n")
         wheel.writestr("sparehash-0.3.0.dist-info/licenses/LICENSE", b"GPL fixture\n")
-        wheel.writestr("sparehash-0.3.0.dist-info/METADATA", b"Metadata-Version: 2.4\nName: sparehash\nVersion: 0.3.0\n")
+        wheel.writestr("sparehash-0.3.0.dist-info/METADATA",
+                       b"Metadata-Version: 2.4\nName: sparehash\nVersion: 0.3.0\nRequires-Dist: urllib3<3,>=2.8.0\n")
     with tarfile.open(tmp_path / "sparehash-0.3.0.tar.gz", "w:gz") as archive:
         for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
             payload = (source / name).read_bytes()

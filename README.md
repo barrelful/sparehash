@@ -312,6 +312,10 @@ section accepts only `enabled = false`; any other value is rejected.
 
 ## Safety model
 
+Optional [external mining policies](docs/external-policies.md) can require
+fresh authorization from one or more Prometheus-compatible queries alongside
+the native safety checks.
+
 SpareHash uses a blocker-based readiness system. The controller evaluates all
 blockers on every reconciliation cycle. Mining starts only when every blocker is
 clear. The four registry blockers are:

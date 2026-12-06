@@ -15,6 +15,12 @@ from typing import Final, TypedDict, TypeVar, cast
 
 from sparehash.config_checks import custom_json_error as _custom_json_error
 from sparehash.config_checks import valid_pool_host as _is_valid_pool_host
+from sparehash.external_config import (
+    POLICY_FIELDS,
+    ExternalConfig,
+    parse_external,
+    validate_external,
+)
 from sparehash.paths import CONFIG_TOML, XMRIG_CURRENT
 
 T = TypeVar("T")
@@ -38,6 +44,7 @@ class RawConfig(TypedDict, total=False):
     controller: dict[str, int]
     xmrig: dict[str, str]
     msr: dict[str, bool | int]
+    external: dict[str, object]
 
 
 def _field(data: RawConfig | dict[str, str | int | bool | list[str] | dict[str, str | int | float | bool]], key: str, default: T, expected: type[T]) -> T:
@@ -134,6 +141,7 @@ class Config:
     api: Api = field(default_factory=Api)
     controller: Controller = field(default_factory=Controller)
     xmrig: Xmrig = field(default_factory=Xmrig)
+    external: ExternalConfig = field(default_factory=ExternalConfig)
 
     @classmethod
     def from_dict(cls, data: RawConfig) -> Config:
@@ -142,7 +150,12 @@ class Config:
     def to_dict(self) -> RawConfig:
         gaming = asdict(self.gaming)
         gaming["users"] = list(self.gaming.users)
-        return cast(RawConfig, cast(object, {**asdict(self), "gaming": gaming}))
+        data = {**asdict(self), "gaming": gaming}
+        if self.external == ExternalConfig():
+            del data["external"]
+        else:
+            data["external"]["policies"] = list(data["external"]["policies"])
+        return cast(RawConfig, cast(object, data))
 
 
 DEFAULTS: Final = Config()
@@ -175,6 +188,10 @@ def validate(cfg: Config) -> list[str]:
         errors.append("api.port must be between 1 and 65535")
     if cfg.controller.min_dwell_seconds < 0 or cfg.controller.reconcile_seconds < 1:
         errors.append("controller timing values must be non-negative and reconcile_seconds positive")
+    try:
+        validate_external(cfg.external)
+    except ValueError as exc:
+        errors.append(str(exc))
     return errors
 
 
@@ -191,7 +208,7 @@ def _unknown(data: dict[str, str | int | bool | list[str] | dict[str, str | int 
 
 
 def _construct(data: RawConfig) -> Config:
-    top = ("version", "wallet", "donate_level", "pool", "cpu", "thermal", "power", "gaming", "hugepages", "api", "controller", "xmrig", "msr")
+    top = ("version", "wallet", "donate_level", "pool", "cpu", "thermal", "power", "gaming", "hugepages", "api", "controller", "xmrig", "msr", "external")
     for key in data.keys() - set(top):
         warnings.warn(f"unknown configuration key {key}", UserWarning, stacklevel=3)
     msr = _table(data, "msr")
@@ -199,6 +216,10 @@ def _construct(data: RawConfig) -> Config:
         raise ConfigError("legacy [msr] settings are unsupported; only enabled=false is accepted")
     if msr:
         warnings.warn("disabled legacy [msr] settings are ignored", UserWarning, stacklevel=3)
+    try:
+        external = parse_external(data.get("external", {}))
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from exc
     pool, cpu = _table(data, "pool"), _table(data, "cpu")
     thermal, gaming = _table(data, "thermal"), _table(data, "gaming")
     _legacy_gaming(gaming)
@@ -231,6 +252,7 @@ def _construct(data: RawConfig) -> Config:
             api=Api(port=_field(api, "port", 38087, int)),
             controller=Controller(min_dwell_seconds=_field(controller, "min_dwell_seconds", 60, int), reconcile_seconds=_field(controller, "reconcile_seconds", 30, int)),
             xmrig=Xmrig(binary=_field(xmrig, "binary", str(XMRIG_CURRENT), str)),
+            external=external,
         )
     except TypeError as exc:
         raise ConfigError(f"invalid configuration value: {exc}") from exc
@@ -298,6 +320,12 @@ def _serialize(cfg: Config) -> str:
             else:
                 rendered = _value(cast(str | int | float | bool, value))
             lines.append(f"{key} = {rendered}")
+    if cfg.external != ExternalConfig():
+        lines.extend(("", "[external]", f"enabled = {_value(cfg.external.enabled)}"))
+        for policy in cfg.external.policies:
+            lines.extend(("", "[[external.policies]]"))
+            for key in POLICY_FIELDS:
+                lines.append(f"{key} = {_value(getattr(policy, key))}")
     return "\n".join(lines) + "\n"
 
 

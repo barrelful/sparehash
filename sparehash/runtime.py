@@ -29,6 +29,7 @@ from .controller import Controller
 from .controller_io import Generation, Observation, Ports, SampleId
 from .deployment import Tree, checked
 from .deployment_spec import DeploymentSpec, DeploymentSpecError
+from .external_policy import PollWorkers
 from .gaming_scan import ScanResult, scan_steam_games
 from .hugepages import LeaseManager
 from .paths import CONTROL_SOCK, RUN_DIR, STATE_FILE
@@ -166,7 +167,8 @@ def initialize(state: BlockerState, ports: Ports, *,
         if cfg is None:
             raise DeploymentSpecError("config", "deployment validation requires the loaded configuration")
         validate_deployment(deployment_spec, cfg, root)
-    owner = Controller(state, ports)
+    policies = cfg.external.policies if cfg is not None and cfg.external.enabled else ()
+    owner = Controller(state, ports, external_policies=policies)
     owner.start()
     return owner
 
@@ -264,10 +266,16 @@ def run(state_path: Path = STATE_FILE) -> int:
     stop, bound = threading.Event(), threading.Event()
     providers = Providers(cfg, messages.put)
     jobs = Jobs(cfg, messages.put)
+    policies = cfg.external.policies if cfg.external.enabled else ()
+    external = PollWorkers(policies, messages.put) if policies else None
     state = BlockerState(Path(os.environ.get("SPAREHASH_STATE_FILE", str(state_path))),
                          min_dwell_seconds=cfg.controller.min_dwell_seconds)
     owner = Controller(state, Ports(providers, jobs, Lifecycle(bound, notify_socket), time.monotonic),
-                       gaming_enabled=cfg.gaming.enabled)
+                       gaming_enabled=cfg.gaming.enabled, external_policies=policies,
+                       poll_external=external.request if external is not None else None,
+                       external_clock=lambda: time.clock_gettime(time.CLOCK_BOOTTIME) if policies else time.monotonic())
+    if external is not None:
+        external.finish = owner.external_result
     providers.finish, jobs.finish = owner.observe, owner.complete
     jobs.finished = owner.benchmark_finished
     jobs.authorize = lambda: owner.authorize(consume=False)
@@ -338,6 +346,8 @@ def run(state_path: Path = STATE_FILE) -> int:
         try:
             owner.shutdown()
         finally:
+            if external is not None:
+                external.close()
             try:
                 # Never put observation/executor joins ahead of this fallback.
                 _ = checked(("/usr/bin/systemctl", "stop", "sparehash-xmrig.service"), 5)

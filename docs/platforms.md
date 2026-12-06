@@ -2,8 +2,9 @@
 
 ## Evidence and support labels
 
-Linux x86_64, Python >=3.11 and systemd PID 1 are required. Runtime Python is
-standard-library-only: no `python3-systemd`, Lutris or GameMode dependency.
+Linux x86_64, Python >=3.11 and systemd PID 1 are required. The optional
+[external policies](external-policies.md) use urllib3. SpareHash has no
+`python3-systemd`, Lutris or GameMode dependency.
 
 | Evidence | Tested image | Scope |
 | --- | --- | --- |

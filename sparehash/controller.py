@@ -8,18 +8,44 @@ from __future__ import annotations
 import logging
 import secrets
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Final, assert_never, final
 
-from .controller_io import (Action, Completion, Generation, Job, LifecycleBusy, Mode, Observation,
-                            Operation, Ports, SampleId, SafetyBlocker, StaleToken, dispatch)
+from .controller_io import (
+    Action,
+    Completion,
+    Generation,
+    Job,
+    LifecycleBusy,
+    Mode,
+    Observation,
+    Operation,
+    Ports,
+    SafetyBlocker,
+    SampleId,
+    StaleToken,
+    dispatch,
+)
+from .external_config import ExternalPolicy
+from .external_policy import UNAVAILABLE, Decision, Poll, Result
 from .gaming_scan import ScanResult
 from .ipc import Document, Outcome, Peer, Request, Uid
 from .lifecycle import is_retired, retire
 from .lifecycle_lease import ActiveLease, LeaseError, LeaseStore, Purpose
-from .state import BlockerState
+from .state import EXTERNAL_BLOCKER, BlockerState
 
 LOGGER: Final = logging.getLogger(__name__)
 # allow: SIZE_OK — single-owner safety machine; lifecycle transitions share one invariant surface.
+
+
+@dataclass(slots=True)
+class PolicyState:
+    config: ExternalPolicy
+    result: Result = Result(Decision.UNKNOWN, "awaiting first observation")
+    pending: Poll | None = None
+    next_poll: float = 0.0
+    observed_at: float | None = None
+    expires: float | None = None
 
 
 @final
@@ -28,7 +54,9 @@ class Controller:
 
     def __init__(self, state: BlockerState, ports: Ports, *,
                  lease_store: LeaseStore | None = None, retire_writer: Callable[[], None] | None = None,
-                 gaming_enabled: bool = False) -> None:
+                 gaming_enabled: bool = False, external_policies: tuple[ExternalPolicy, ...] = (),
+                 poll_external: Callable[[Poll], bool] | None = None,
+                 external_clock: Callable[[], float] | None = None) -> None:
         self.state, self.ports = state, ports
         self.store = LeaseStore() if lease_store is None else lease_store
         self.retire_writer = retire if retire_writer is None else retire_writer
@@ -60,6 +88,12 @@ class Controller:
         self.gaming_enabled = gaming_enabled
         self.gaming_result: ScanResult | None = None
         self.gaming_success_at: float | None = None
+        self.external_policies = {policy.name: PolicyState(policy) for policy in external_policies}
+        self.poll_external = poll_external
+        self.external_clock = external_clock if external_clock is not None else ports.clock
+        self.poll_sequence = 0
+        if self.external_policies:
+            _ = self.state.set(EXTERNAL_BLOCKER, "external authorization unavailable", "controller")
         # C4 objective instrumentation: one monotonic host clock, owner-thread only.
         self.trigger_received_at: float | None = None
         self.safety_callback_at: float | None = None
@@ -233,6 +267,7 @@ class Controller:
     def apply(self) -> None:
         """Queue at most one ordered job; never wait for stop/start completion."""
         self._expire_gaming()
+        self._check_external(self.external_clock())
         allowed = (self.ready and not self.stopping and not self.excluded and not self.store.update_pending()
                    and self.state.mining_allowed() and not self.debug)
         if not allowed:
@@ -267,6 +302,8 @@ class Controller:
         self.ports.jobs.submit(job)
 
     def complete(self, result: Completion) -> None:
+        if self._check_external(self.external_clock()):
+            self.apply()
         if result.job != self.pending:
             return
         self.pending = None
@@ -305,6 +342,8 @@ class Controller:
         survives invalidation. Benchmark permission is one-use, no auto-loop.
         """
         self._expire_gaming()
+        if self._check_external(self.external_clock()):
+            self.apply()
         fresh = self.observation is not None and 0 <= self.ports.clock() - self.observation.at <= 1
         allowed = (fresh and self.observed_generation == self.generation and self.launch_permitted
                    and not self.collecting and self.ready and not self.stopping and not self.excluded
@@ -428,11 +467,87 @@ class Controller:
 
     def shutdown(self) -> None:
         self.stopping = True
+        for item in self.external_policies.values():
+            item.pending = None
+            item.expires = None
+            self._policy_result(item, Result(Decision.UNKNOWN, "controller stopping"))
         self.invalidate()
         self.apply()
 
+    def _policy_result(self, item: PolicyState, result: Result) -> None:
+        if item.result != result:
+            level = logging.WARNING if result.decision is Decision.UNKNOWN and not self.stopping else logging.INFO
+            LOGGER.log(level, "external policy %s: %s (%s)", item.config.name, result.decision.value, result.reason)
+        item.result = result
+
+    def _check_external(self, now: float) -> bool:
+        if not self.external_policies:
+            return False
+        for item in self.external_policies.values():
+            if item.expires is not None and now >= item.expires:
+                item.expires = None
+                item.pending = None
+                self._policy_result(item, Result(Decision.UNKNOWN, "authorization expired"))
+            if item.pending is not None and now >= item.pending.deadline:
+                item.pending = None
+                item.expires = None
+                self._policy_result(item, Result(Decision.UNKNOWN, "request timed out"))
+        if any(item.result.decision is not Decision.CLEAR for item in self.external_policies.values()):
+            transition = self.state.set(EXTERNAL_BLOCKER, "external authorization unavailable", "controller")
+            if transition.changed and not self.stopping:
+                self.invalidate()
+                self.state.automatic_stop()
+                return True
+        else:
+            _ = self.state.clear(EXTERNAL_BLOCKER)
+        return False
+
+    def _poll_external(self, now: float) -> None:
+        for item in self.external_policies.values():
+            if item.pending is not None or now < item.next_poll:
+                continue
+            cfg = item.config
+            self.poll_sequence += 1
+            poll = Poll(cfg.name, self.poll_sequence, now, now + cfg.request_timeout_seconds)
+            item.next_poll = now + cfg.poll_interval_seconds
+            item.pending = poll
+            if self.poll_external is None:
+                self.external_result(poll, UNAVAILABLE)
+            elif not self.poll_external(poll):
+                item.pending = None
+                item.expires = None
+                self._policy_result(item, Result(Decision.UNKNOWN, "poll worker busy"))
+                self._check_external(now)
+
+    def external_result(self, poll: Poll, result: Result) -> None:
+        """Accept only the current, unexpired request on the controller owner thread."""
+        if self.stopping:
+            return
+        now = self.external_clock()
+        self._check_external(now)
+        item = self.external_policies.get(poll.policy)
+        if item is not None and item.pending is poll:
+            item.pending = None
+            item.observed_at = now
+            item.expires = (poll.requested_at + item.config.max_lease_seconds
+                            if result.decision is Decision.CLEAR else None)
+            self._policy_result(item, result)
+        self.apply()
+
+    def external_status(self) -> Document:
+        now = self.external_clock()
+        if self._check_external(now):
+            self.apply()
+        return {name: {
+            "state": item.result.decision.value, "reason": item.result.reason,
+            "observation_age": None if item.observed_at is None else now - item.observed_at,
+            "authorization_remaining": None if item.expires is None else max(0.0, item.expires - now),
+        } for name, item in self.external_policies.items()}
+
     def tick(self) -> None:
         now = self.ports.clock()
+        external_now = self.external_clock()
+        self._check_external(external_now)
         if self.collecting and now - self.requested_at >= 10:
             self.observe(Observation(self.sample, now, None, None, None, ((Uid(0), None),), None))
         if self.pending is not None and now >= self.pending.deadline:
@@ -442,6 +557,8 @@ class Controller:
         if self.observation is not None and now - self.observation.at > 10:
             self.real = {name: True for name in self.real}
             self.sync()
+        if not self.stopping:
+            self._poll_external(external_now)
         self.apply()
 
     def handle(self, request: Request, peer: Peer) -> Document:

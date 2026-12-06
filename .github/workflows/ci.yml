@@ -58,6 +58,8 @@ jobs:
           tests/test_runtime_spec.py tests/test_cli_uninstall.py qa/runtime_layout_acceptance.py
           qa/contention_safety.py qa/run_cpu_contention.py tests/test_supervised_contention.py
           sparehash/xmrig_paths.py tests/test_manifest_read_limits.py
+          sparehash/external_config.py sparehash/external_policy.py
+          tests/test_external_policy.py tests/test_external_controller.py
 
   package-build:
     runs-on: ubuntu-24.04
@@ -74,15 +76,5 @@ jobs:
       - name: Build wheel and sdist
         run: uv build
 
-      - name: Verify wheel has no runtime dependencies
-        run: |
-          unzip -p dist/*.whl '*/METADATA' > metadata.txt
-          if grep -i '^Requires-Dist:' metadata.txt; then
-            echo 'ERROR: wheel declares runtime dependencies'
-            cat metadata.txt
-            exit 1
-          fi
-          echo 'OK: wheel has no runtime dependencies'
-
-      - name: Verify shipped attribution
+      - name: Verify shipped attribution and runtime dependency
         run: python qa/check_artifacts.py dist
