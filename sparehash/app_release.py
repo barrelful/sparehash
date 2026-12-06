@@ -95,7 +95,7 @@ def select_release(entries: list[object]) -> AppRelease:
             number = version_tuple(tag[1:])
         except AppReleaseError:
             continue
-        name = f"sparehash-{tag[1:]}-source.tar.gz"
+        name = f"sparehash-{tag[1:]}-bundle-v2.tar.gz"
         assets = entry.get("assets")
         if not isinstance(assets, list) or len(assets) > 1000:
             raise AppReleaseError("Malformed release assets")
@@ -211,6 +211,8 @@ def extract_archive(archive: Path, destination: Path) -> tuple[str, str]:
         from .xmrig_ledger import UNIT_TEMPLATES
 
         inventory = _collect_source(destination, MAX_MODULES)
+        if "sparehash/runtime-deps.zip" not in inventory:
+            raise AppReleaseError("Legacy deployment format; uninstall and install the new bundle fresh")
         if not all(f"systemd/{name}" in inventory for name in UNIT_TEMPLATES):
             raise AppReleaseError("Candidate is missing required unit templates")
         version = _literal(destination / "sparehash/__init__.py", "__version__")

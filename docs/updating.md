@@ -1,6 +1,12 @@
 # Application updates (experimental)
 
-Updates support fresh v0.3+ installations, not migration from v0.2.1. They never
+The dependency-aware v0.4 bundle requires a fresh installation: uninstall an
+older release using its supported procedure, retaining configuration by default,
+then install the authenticated new bundle. There is no legacy migration. Later
+compatible releases update the application and its `runtime-deps.zip` together;
+no Python package download is needed on the installed system.
+
+Updates never
 update XMRig, rewrite configuration/credentials/manual pause, or change boot
 startup preferences. A running controller returns to active; a stopped controller
 remains stopped. Mining re-evaluates current blockers rather than resuming blindly.
@@ -21,7 +27,7 @@ unsigned-input or post-success rollback option exists.
 
 Copy both `release.tar.gz` and `release.tar.gz.asc` for fully offline updates.
 Renaming requires renaming both. Originals are never deleted. Online discovery
-includes numeric GitHub pre-releases and requires the source/signature pair;
+includes numeric GitHub pre-releases and requires the `bundle-v2.tar.gz`/signature pair;
 availability does not authenticate an archive. Both update paths use the same
 staged detached-GPG verification before extraction or candidate execution.
 
@@ -43,7 +49,7 @@ Run `sudo sparehash update --recover`. With a broken/missing installed CLI, use
 the known-good protected source copy printed before publication:
 
 ```sh
-sudo /usr/bin/python3 -I -B /opt/sparehash/.update-backup/src/sparehash/__main__.py update --recover
+sudo /usr/bin/python3 -I -S -B /opt/sparehash/.update-backup/src/sparehash/__main__.py update --recover
 ```
 
 Recovery restores an incomplete installation, or finishes finalisation of an

@@ -95,12 +95,20 @@ refusals return 2. See `docs/platforms.md` for the full installer exit contract.
 
 ### Select and authenticate the source
 
+The v0.4 native bundle requires a fresh installation: uninstall an older
+SpareHash release using its supported uninstall command first. Configuration is
+retained by default. Later compatible signed bundles update the application and
+its runtime dependencies together, including offline updates. Dependencies are
+bundled at release time in `sparehash/runtime-deps.zip`; the installed system
+does not download Python packages. Only ZIP-importable pure Python wheels are
+supported, and third-party source is not committed to this repository.
+
 The owner-confirmed v0.3.0 application signer is the existing Nitrokey certificate:
 **`23E9CE0E1C95324190571379766F2AE440E1019A`** (full primary fingerprint).
 Do not install an unsigned development archive or trust a key bundled only inside
 the same download. Once the experimental release is approved and published,
-obtain `sparehash-0.3.0-source.tar.gz` and its adjacent `.asc` asset from the
-[release page](https://github.com/barrelful/sparehash/releases/tag/v0.3.0), plus
+obtain `sparehash-0.4.0-bundle-v2.tar.gz` and its adjacent `.asc` asset from the
+[release page](https://github.com/barrelful/sparehash/releases), plus
 the maintainer public certificate from an independently confirmed channel.
 
 Import that certificate into an isolated keyring and compare its **full primary
@@ -113,11 +121,11 @@ chmod 700 "$VERIFY_HOME"
 gpg --no-options --homedir "$VERIFY_HOME" --import maintainer-confirmed.asc
 gpg --no-options --homedir "$VERIFY_HOME" --fingerprint
 # STOP unless the full primary fingerprint matches the independently confirmed one.
-gpg --no-options --homedir "$VERIFY_HOME" --verify sparehash-0.3.0-source.tar.gz.asc sparehash-0.3.0-source.tar.gz &&
-mkdir sparehash-0.3.0 &&
-tar -C sparehash-0.3.0 -xzf sparehash-0.3.0-source.tar.gz
-cd sparehash-0.3.0
-python3 -I -B sparehash/__main__.py --version
+gpg --no-options --homedir "$VERIFY_HOME" --verify sparehash-0.4.0-bundle-v2.tar.gz.asc sparehash-0.4.0-bundle-v2.tar.gz &&
+mkdir sparehash-0.4.0 &&
+tar -C sparehash-0.4.0 -xzf sparehash-0.4.0-bundle-v2.tar.gz
+cd sparehash-0.4.0
+python3 -I -S -B sparehash/__main__.py --version
 sudo ./install.sh --preflight
 ```
 
@@ -218,7 +226,7 @@ root, Git, network, controller or access to private configuration. Development
 checkouts without a release stamp report `commit unknown`.
 
 `sparehash update --check` is unprivileged and read-only. It discovers published
-numeric releases including experimental pre-releases, but requires a source archive
+numeric releases including experimental pre-releases, but requires a bundle-v2 archive
 and adjacent `.asc` asset. Discovery is not signature verification. Application
 mutation (`update`, `update --from ARCHIVE`, `update --recover`) requires root;
 these modes are mutually exclusive with `--check`. See [updating and recovery](docs/updating.md).

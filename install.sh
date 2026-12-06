@@ -29,7 +29,7 @@ fi
 if [ ! -d /run/systemd/system ]; then
     refuse 'systemd must be running as PID 1'
 fi
-python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' || {
+python3 -I -S -B -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' || {
     refuse 'Python 3.11 or newer is required'
 }
 
@@ -40,4 +40,4 @@ source_package=$sparehash_source/sparehash
 PYTHONPATH=$sparehash_source
 export PYTHONPATH
 
-exec python3 -I -B "$source_package/__main__.py" install "$@"
+exec python3 -I -S -B "$source_package/__main__.py" install "$@"

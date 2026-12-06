@@ -81,6 +81,11 @@ SpareHash is designed around these security properties:
   safely snapshotted and probed unprivileged, not authenticated as an upstream
   signed release. The operator is responsible for that artifact's provenance.
 
+  Native application bundles also contain a release-time ZIP of locked,
+  hash-verified Python wheels. The signed archive authenticates that ZIP together
+  with the application; compatible updates and recovery replace or restore both.
+  Native launchers use isolated Python with site initialization disabled.
+
 - **No network exposure.** The XMRig HTTP API is bound to `127.0.0.1` only.
   SpareHash does not open firewall ports, change DNS settings, or run a public
   service.

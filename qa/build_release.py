@@ -15,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from qa.dependency_wheels import build_runtime_zip  # noqa: E402
 from sparehash.app_release import APP_GPG_FINGERPRINT, verify_archive, version_tuple  # noqa: E402
 
 
@@ -51,25 +52,33 @@ def main() -> int:
     if args.tag is not None and versions != [args.tag[1:]]:
         parser.error("tag does not match authoritative package version")
     args.output.mkdir(parents=True, exist_ok=True)
-    archive = args.output / f"sparehash-{versions[0]}-source.tar.gz"
+    archive = args.output / f"sparehash-{versions[0]}-bundle-v2.tar.gz"
     signature = Path(str(archive) + ".asc")
     if archive.exists() or signature.exists():
         parser.error("refusing to overwrite an existing release artifact")
     raw = subprocess.check_output(["git", "-C", str(ROOT), "archive", "--format=tar", commit])
-    with tarfile.open(fileobj=io.BytesIO(raw)) as source, tarfile.open(archive, "w:gz") as target:
-        for member in source:
-            if member.name == "sparehash/_build.py":
-                continue
-            target.addfile(member, source.extractfile(member) if member.isfile() else None)
-        stamp = f'# Generated from exact clean source commit.\nCOMMIT = "{commit}"\n'.encode()
-        info = tarfile.TarInfo("sparehash/_build.py")
-        info.size, info.mode = len(stamp), 0o644
-        target.addfile(info, io.BytesIO(stamp))
+    with tempfile.TemporaryDirectory(prefix="sparehash-dependencies-") as temporary:
+        dependencies = Path(temporary) / "runtime-deps.zip"
+        build_runtime_zip(ROOT, dependencies)
+        with tarfile.open(fileobj=io.BytesIO(raw)) as source, tarfile.open(archive, "w:gz") as target:
+            for member in source:
+                if member.name in ("sparehash/_build.py", "sparehash/runtime-deps.zip"):
+                    continue
+                target.addfile(member, source.extractfile(member) if member.isfile() else None)
+            stamp = f'# Generated from exact clean source commit.\nCOMMIT = "{commit}"\n'.encode()
+            info = tarfile.TarInfo("sparehash/_build.py")
+            info.size, info.mode = len(stamp), 0o644
+            target.addfile(info, io.BytesIO(stamp))
+            payload = dependencies.read_bytes()
+            info = tarfile.TarInfo("sparehash/runtime-deps.zip")
+            info.size, info.mode = len(payload), 0o644
+            target.addfile(info, io.BytesIO(payload))
     with tempfile.TemporaryDirectory(prefix="sparehash-build-") as directory:
         # This is our own archive of the selected clean Git commit, not an
         # untrusted update. Prepare packages before any hardware interaction.
         with tarfile.open(archive) as source:
             source.extractall(directory, filter="data")
+        (Path(directory) / "sparehash/runtime-deps.zip").unlink()
         subprocess.run(["uv", "build", "--out-dir", str(args.output.absolute()), directory],
                        check=True, timeout=120)
     try:

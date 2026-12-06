@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import io
 import json
+import re
+import subprocess
 import tarfile
 from pathlib import Path
 from unittest.mock import patch
@@ -15,7 +17,7 @@ from sparehash.xmrig_release import FetchError, ReleaseClient
 
 
 def entry(version: str, *, signed: bool = True, draft: bool = False) -> dict:
-    name = f"sparehash-{version}-source.tar.gz"
+    name = f"sparehash-{version}-bundle-v2.tar.gz"
     names = [name, name + ".asc"] if signed else [name]
     return {"tag_name": f"v{version}", "draft": draft, "prerelease": True, "assets": [
         {"name": n, "browser_download_url": f"https://github.com/barrelful/sparehash/releases/download/v{version}/{n}"}
@@ -83,6 +85,7 @@ def make_archive(path: Path, extras: list[tarfile.TarInfo] | None = None, *, ver
 
     files = {"sparehash/__init__.py": f'__version__ = "{version}"\n'.encode(),
              "sparehash/_build.py": f'COMMIT = "{"a" * 40}"\n'.encode(),
+             "sparehash/runtime-deps.zip": b"PK\x05\x06" + bytes(18),
              "sparehash/__main__.py": b'raise AssertionError("never execute candidate")\n',
              **{f"systemd/{name}": b"fixture" for name in UNIT_TEMPLATES}}
     with tarfile.open(path, "w:gz") as archive:
@@ -116,6 +119,33 @@ def test_valid_extraction_checks_identity_and_modes(tmp_path: Path) -> None:
     assert release.extract_archive(archive, source) == ("0.3.1", "a" * 40)
     assert (source / "sparehash/__main__.py").stat().st_mode & 0o777 == 0o644
     assert source.stat().st_mode & 0o777 == 0o700
+
+
+def test_actual_legacy_updater_rejects_bundle_v2(tmp_path: Path, monkeypatch) -> None:
+    from sparehash import xmrig_ledger
+
+    revision = "fea98463ab2bbfb23cb040ba8d91c7d91914e6c8"
+    root = Path(__file__).resolve().parents[1]
+    if subprocess.run(["git", "-C", str(root), "cat-file", "-e", f"{revision}^{{commit}}"],
+                      capture_output=True, check=False).returncode:
+        pytest.skip("legacy baseline is unavailable in this shallow checkout")
+    def legacy(path: str) -> str:
+        return subprocess.check_output(["git", "-C", str(root), "show", f"{revision}:{path}"], text=True)
+
+    namespace = {"__name__": "sparehash.legacy_bootstrap", "__package__": "sparehash"}
+    monkeypatch.setattr(xmrig_ledger, "PACKAGE_LEAF", re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}\.py"))
+    exec(compile(legacy("sparehash/bootstrap.py"), "legacy-bootstrap", "exec"), namespace)
+    source = tmp_path / "source"
+    (source / "sparehash").mkdir(parents=True)
+    (source / "systemd").mkdir()
+    (source / "sparehash/__main__.py").write_text("pass\n")
+    (source / "sparehash/runtime-deps.zip").write_bytes(b"PK\x05\x06" + bytes(18))
+    with pytest.raises(Exception, match="unexpected package entry"):
+        namespace["_collect_source"](source, 128)
+    old_release = {"__name__": "sparehash.app_release", "__package__": "sparehash"}
+    exec(compile(legacy("sparehash/app_release.py"), "legacy-release", "exec"), old_release)
+    with pytest.raises(old_release["AppReleaseError"], match="No published"):
+        old_release["select_release"]([entry("0.4.0")])
 
 
 def test_snapshot_refuses_links_fifo_and_bound(tmp_path: Path) -> None:

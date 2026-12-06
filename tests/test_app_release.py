@@ -125,6 +125,11 @@ path = "sparehash/__init__.py"
     # exported by the builder. Production calls the bundled default verifier.
     monkeypatch.setattr(builder, "APP_GPG_FINGERPRINT", pin)
     monkeypatch.setattr(builder, "verify_archive", lambda a, s: verify_archive(a, s, key=key, fingerprint=pin))
+    def empty_bundle(root, destination):
+        import zipfile
+        with zipfile.ZipFile(destination, "w"):
+            pass
+    monkeypatch.setattr(builder, "build_runtime_zip", empty_bundle)
     monkeypatch.setenv("GNUPGHOME", str(home))
     monkeypatch.setattr("sys.argv", ["build_release.py", "--" + selection,
                                       f"v{__version__}" if selection == "tag" else commit, "--sign", pin,
@@ -132,7 +137,7 @@ path = "sparehash/__init__.py"
     assert builder.main() == 0
     if selection == "commit":
         assert not subprocess.check_output(["git", "-C", str(root), "tag", "--list"], text=True).strip()
-    archive = output / f"sparehash-{__version__}-source.tar.gz"
+    archive = output / f"sparehash-{__version__}-bundle-v2.tar.gz"
     verify_archive(archive, Path(str(archive) + ".asc"), key=key, fingerprint=pin)
     with tarfile.open(archive) as source:
         stream = source.extractfile("sparehash/_build.py")

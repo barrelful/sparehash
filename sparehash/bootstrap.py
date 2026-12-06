@@ -42,11 +42,12 @@ SHIM_SOURCE: Final = "/opt/sparehash/src"
 SHIM_PATH: Final = "/usr/local/bin/sparehash"
 MANAGED_DIRECTORIES: Final = ("/opt/sparehash", "/opt/sparehash/src", PACKAGE_DIR, TEMPLATE_DIR)
 
-SHIM_TEMPLATE: Final = """#!/usr/bin/python3
+SHIM_TEMPLATE: Final = """#!/usr/bin/python3 -ISB
 import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, "{source}")
+sys.path.append("{source}/sparehash/runtime-deps.zip")
 
 from sparehash.__main__ import main
 
@@ -181,6 +182,8 @@ class Bootstrapper:
         """Copy and verify the selected source into a protected staging directory."""
         self._require_consent("source staging")
         sources = _collect_source(src_root, self.module_cap)
+        if "sparehash/runtime-deps.zip" not in sources:
+            raise DeploymentError("source", "new-format bundle required; uninstall the old release and install fresh")
         before = {relative: source_digest(path) for relative, path in sources.items()}
         self._make_staging(staging_root)
         try:

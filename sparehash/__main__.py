@@ -17,6 +17,7 @@ if __package__ in (None, ""):
     _SOURCE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if _SOURCE_ROOT not in sys.path:
         sys.path.insert(0, _SOURCE_ROOT)
+    sys.path.append(os.path.join(_SOURCE_ROOT, "sparehash", "runtime-deps.zip"))
 
 PUBLIC_COMMANDS: Final = (
     "install",

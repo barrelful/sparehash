@@ -48,6 +48,8 @@ def installation(tmp_path: Path, monkeypatch):
         for name, content in files.items():
             (target / "sparehash" / name).write_text(content)
             (target / "sparehash" / name).chmod(0o644)
+        (target / "sparehash/runtime-deps.zip").write_bytes(("dependency-" + version).encode())
+        (target / "sparehash/runtime-deps.zip").chmod(0o644)
         for name in upgrade.UNIT_TEMPLATES:
             (target / "systemd" / name).write_bytes((repo / "systemd" / name).read_bytes())
             (target / "systemd" / name).chmod(0o644)
@@ -108,6 +110,7 @@ def test_update_preserves_activity_boot_secrets_and_receipts(installation, activ
     assert upgrade.publish(tree, infra)
     assert state["active"] is active and state["boot"] == "disabled"
     assert upgrade.identity(tree.path(upgrade.SOURCE)) == ("0.3.1", "b" * 40)
+    assert tree.read(upgrade.SOURCE + "/sparehash/runtime-deps.zip") == b"dependency-0.3.1"
     assert not tree.path(upgrade.SOURCE + "/sparehash/obsolete.py").exists()
     assert tree.path(upgrade.SOURCE + "/sparehash/added.py").is_file()
     upgrade.validate_live(tree, upgrade._manifest(tree))
@@ -131,9 +134,33 @@ def test_ordinary_activation_failure_automatically_restores(installation) -> Non
 
     assert not upgrade.publish(tree, replace(infra, ready=ready))
     assert upgrade.identity(tree.path(upgrade.SOURCE)) == ("0.3.0", "a" * 40)
+    assert tree.read(upgrade.SOURCE + "/sparehash/runtime-deps.zip") == b"dependency-0.3.0"
     assert state["active"] and state["boot"] == "disabled"
     upgrade.validate_live(tree, upgrade._manifest(tree))
     assert load(tree) is None
+
+
+def test_subsequent_update_replaces_dependency_zip_again(installation) -> None:
+    tree, source, _, infra = installation
+    prepare(installation)
+    assert upgrade.publish(tree, infra)
+    assert tree.read(upgrade.SOURCE + "/sparehash/runtime-deps.zip") == b"dependency-0.3.1"
+    (source / "sparehash/__init__.py").write_text('__version__ = "0.3.2"\n')
+    (source / "sparehash/runtime-deps.zip").write_bytes(b"dependency-0.3.2-removed")
+    prepare(installation)
+    assert upgrade.publish(tree, infra)
+    assert tree.read(upgrade.SOURCE + "/sparehash/runtime-deps.zip") == b"dependency-0.3.2-removed"
+    upgrade.validate_live(tree, upgrade._manifest(tree))
+
+
+def test_modified_dependency_zip_refuses_update_before_downtime(installation) -> None:
+    tree, source, state, infra = installation
+    tree.write(upgrade.SOURCE + "/sparehash/runtime-deps.zip", (b"tampered", 0o644, os.getgid()))
+    stage = STAGE_PREFIX + "c" * 32
+    stamp = upgrade.candidate_bundle(tree, stage, source, capabilities())
+    with pytest.raises(DeploymentError, match="modified"):
+        upgrade.prepare(tree, stage, stamp, infra)
+    assert state["stops"] == 0
 
 
 def test_interrupted_publication_recovers_missing_cli_and_source(installation) -> None:

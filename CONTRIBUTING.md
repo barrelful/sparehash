@@ -104,6 +104,15 @@ support matrix and `qa/README.md` for destructive-suite invocation.
 
 ## Experimental release preparation
 
+The native bundle contains `sparehash/runtime-deps.zip`, generated outside the
+source tree from the locked production wheels. uv exports the locked graph;
+wheel hashes are checked before offline installation into the ZIP. Development
+dependencies are excluded and third-party source is not committed. Only pure
+Python ZIP-importable wheels are supported; marker-dependent graphs are currently
+rejected. Update dependencies through the usual pyproject/uv.lock workflow and
+build and sign a complete new bundle. Installed machines need no Python package
+manager or dependency downloads.
+
 `sparehash/__init__.py` is the sole version source; Hatch metadata derives from it.
 From a clean exact release tag, the maintainer uses the existing Nitrokey only:
 
@@ -119,7 +128,7 @@ exported from the signing keyring). Only the pinned primary fingerprint is accep
 Use normal local pinentry/touch for the card; never put a PIN in chat, command
 arguments, environment variables or evidence. If signing cannot complete, the
 prepared archive/packages remain available for an explicit local signing command.
-Publish the source archive plus `.asc` together. Do not add a CI private key,
+Publish the `bundle-v2.tar.gz` archive plus `.asc` together. Do not add a CI private key,
 keyserver lookup, unsigned bypass or candidate-provided trust. Verify production
 signatures before publication. Use a new patch version rather
 than replacing published assets/tags. See [release preparation](docs/release-0.3.0.md).

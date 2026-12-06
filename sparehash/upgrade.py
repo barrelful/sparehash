@@ -39,7 +39,7 @@ from .xmrig_manifest import Manifest, format_manifest, inventory_digest, parse_m
 SOURCE = "/opt/sparehash/src"
 LAUNCHER = "/usr/local/bin/sparehash"
 UNITS = "/etc/systemd/system"
-FALLBACK = "sudo /usr/bin/python3 -I -B /opt/sparehash/.update-backup/src/sparehash/__main__.py update --recover"
+FALLBACK = "sudo /usr/bin/python3 -I -S -B /opt/sparehash/.update-backup/src/sparehash/__main__.py update --recover"
 INDEX = "inventory.json"
 
 
@@ -126,7 +126,7 @@ def _version(source: Path) -> None:
             compile(module.read_bytes(), str(module), "exec", dont_inherit=True)
     except SyntaxError as error:
         raise DeploymentError("update-preflight", f"candidate module syntax failed: {error.filename}") from error
-    output = checked(("/usr/bin/python3", "-I", "-B", str(source / "sparehash/__main__.py"), "--version"), 30)
+    output = checked(("/usr/bin/python3", "-I", "-S", "-B", str(source / "sparehash/__main__.py"), "--version"), 30)
     if output != f"SpareHash {version} (commit {commit})":
         raise DeploymentError("update-identity", "installed isolated CLI identity mismatch")
 
@@ -204,7 +204,7 @@ def _scan_bundle(tree: Tree, root: str, backup: bool, *, complete: bool = True) 
             if receipt.kind != "file" or receipt.uid != tree.uid or receipt.mode & 0o022:
                 raise DeploymentError("update-bundle", "unsafe update material")
             result[relative] = {"sha256": receipt.sha256, "mode": receipt.mode, "gid": receipt.gid}
-    required = {"src/sparehash/__main__.py", "src/sparehash/__init__.py", "src/sparehash/_build.py",
+    required = {"src/sparehash/__main__.py", "src/sparehash/__init__.py", "src/sparehash/_build.py", "src/sparehash/runtime-deps.zip",
                 "src/sparehash/upgrade.py", "launcher", *("units/" + name.removesuffix(".in") for name in UNIT_TEMPLATES)}
     if backup:
         required.add("manifest.json")
@@ -283,7 +283,7 @@ def _new_bundle(tree: Tree, root: str) -> None:
 def candidate_bundle(tree: Tree, root: str, source: Path, caps: Capabilities) -> str:
     """Only authenticated runtime source/templates enter the transaction bundle."""
     files = _collect_source(source, MAX_MODULES)
-    for required in ("__init__.py", "_build.py", "__main__.py", "upgrade.py", "cli_update.py", "runtime.py", "config.py"):
+    for required in ("__init__.py", "_build.py", "__main__.py", "upgrade.py", "cli_update.py", "runtime.py", "config.py", "runtime-deps.zip"):
         if "sparehash/" + required not in files:
             raise DeploymentError("update-candidate", "missing required runtime module: " + required)
     identity(source)
@@ -335,6 +335,8 @@ def validate_live(tree: Tree, manifest: Manifest) -> None:
             raise DeploymentError("update-receipts", "foreign source directory contents")
     expected = {a.path for a in installer.artifacts if _is_app(a)}
     inventory = _collect_source(tree.path(SOURCE), MAX_MODULES)
+    if "sparehash/runtime-deps.zip" not in inventory:
+        raise DeploymentError("update-version", "fresh installation of the dependency-aware bundle is required")
     actual = {SOURCE, SOURCE + "/sparehash", SOURCE + "/systemd", LAUNCHER,
               *(SOURCE + "/" + name for name in inventory), *(UNITS + "/" + unit for unit in systemd.UNIT_NAMES)}
     if expected != actual:
@@ -693,7 +695,7 @@ def run_from_backup(tree: Tree, lock_fd: int) -> int:
     if record is None:
         raise DeploymentError("update", "journal disappeared")
     bundle(tree, BACKUP, record.backup_digest, backup=True)
-    result = subprocess.run(("/usr/bin/python3", "-I", "-B",
+    result = subprocess.run(("/usr/bin/python3", "-I", "-S", "-B",
                              str(tree.path(BACKUP + "/src/sparehash/__main__.py")), "__app_update__",
                              record.operation_id, str(lock_fd)), pass_fds=(lock_fd,), env=ENV, check=False)
     return result.returncode
