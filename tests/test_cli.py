@@ -160,7 +160,7 @@ class CliTests(unittest.TestCase):
         from sparehash import bootstrap
 
         template = bootstrap.SHIM_TEMPLATE
-        self.assertEqual(template.splitlines()[0], "#!/usr/bin/python3")
+        self.assertEqual(template.splitlines()[0], "#!/usr/bin/python3 -ISB")
 
         with tempfile.TemporaryDirectory() as temporary_directory:
             temporary_path = Path(temporary_directory)

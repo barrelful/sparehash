@@ -27,7 +27,7 @@ class RemovalTests(unittest.TestCase):
         self.tree = make_tree(self.root)
 
     def build(self, created: bool = True) -> list[str]:
-        names = [PACKAGE + "alpha.py", PACKAGE + "beta.py", TEMPLATE + "sparehash.service.in"]
+        names = [PACKAGE + "alpha.py", PACKAGE + "beta.py", PACKAGE + "runtime-deps.zip", TEMPLATE + "sparehash.service.in"]
         for name in names:
             path = self.tree.path(name)
             _ = path.write_bytes(name.encode())

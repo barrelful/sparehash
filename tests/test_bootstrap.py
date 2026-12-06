@@ -27,6 +27,7 @@ def make_source(root: Path, modules: tuple[str, ...] = ("__init__.py", "__main__
     package.mkdir(parents=True)
     for name in modules:
         _ = (package / name).write_text(f"# {name}\nvalue = {len(name)}\n", encoding="utf-8")
+    (package / "runtime-deps.zip").write_bytes(b"PK\x05\x06" + bytes(18))
     templates = root / "systemd"
     templates.mkdir()
     _ = (templates / "sparehash.service.in").write_text("[Unit]\nDescription=x\n", encoding="utf-8")
@@ -65,7 +66,7 @@ def test_accepts_consented_protected_bootstrap(tmp_path: Path) -> None:
     boot.publish(staged, ledger)
 
     assert not staged.exists()
-    for name in ("__init__.py", "__main__.py", "alpha.py"):
+    for name in ("__init__.py", "__main__.py", "alpha.py", "runtime-deps.zip"):
         assert tree.path(PACKAGE_DIR + "/" + name).read_bytes() == (source / "sparehash" / name).read_bytes()
     assert tree.path(TEMPLATE_DIR + "/sparehash.service.in").read_bytes() == (source / "systemd/sparehash.service.in").read_bytes()
 
