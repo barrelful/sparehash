@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from collections.abc import Mapping
 from pathlib import Path
+from unittest.mock import patch
 
 from sparehash.sysdetect import TIMEOUT_SECONDS, Capabilities
 
@@ -40,7 +41,7 @@ class SysdetectTests(unittest.TestCase):
     def test_systemd_version_and_loadcredential(self) -> None:
         runner = FakeRunner({"systemctl --version": "systemd 250 (250.1)",
                              "systemctl show --property=LoadCredential": "LoadCredential="})
-        with self.fixture() as tmp:
+        with self.fixture() as tmp, patch("sparehash.sysdetect.shutil.which", side_effect=lambda name, **_: "/usr/bin/" + name):
             result = Capabilities.detect(root=tmp, proc_root=Path(tmp) / "proc", environ={}, runner=runner)
         self.assertEqual(result.systemd_version, 250)
         self.assertTrue(result.load_credential)
@@ -217,7 +218,7 @@ class SysdetectTests(unittest.TestCase):
 
     def test_busctl_upower_property_parses_boolean(self) -> None:
         runner = FakeRunner({"busctl --system get-property org.freedesktop.UPower /org/freedesktop/UPower org.freedesktop.UPower OnBattery": "b true"})
-        with self.fixture() as tmp:
+        with self.fixture() as tmp, patch("sparehash.sysdetect.shutil.which", side_effect=lambda name, **_: "/usr/bin/" + name):
             result = Capabilities.detect(root=tmp, proc_root=Path(tmp) / "proc", environ={}, runner=runner)
         self.assertTrue(result.upower_available)
         self.assertTrue(any("OnBattery" in " ".join(call[0]) for call in runner.calls))
