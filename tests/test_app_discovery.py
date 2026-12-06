@@ -126,6 +126,9 @@ def test_actual_legacy_updater_rejects_bundle_v2(tmp_path: Path, monkeypatch) ->
 
     revision = "fea98463ab2bbfb23cb040ba8d91c7d91914e6c8"
     root = Path(__file__).resolve().parents[1]
+    if subprocess.run(["git", "-C", str(root), "cat-file", "-e", f"{revision}^{{commit}}"],
+                      capture_output=True, check=False).returncode:
+        pytest.skip("legacy baseline is unavailable in this shallow checkout")
     def legacy(path: str) -> str:
         return subprocess.check_output(["git", "-C", str(root), "show", f"{revision}:{path}"], text=True)
 
