@@ -117,11 +117,12 @@ mining gate.
 ## Deployment status
 
 urllib3 is SpareHash's first runtime dependency. The locked development
-environment supplies it, and Hypothesis remains development-only. If urllib3
-cannot be loaded, enabled policies report an unavailable transport and inhibit
-mining. A disabled configuration does not import it or send policy requests.
+environment supplies it, and Hypothesis remains development-only. Native v0.4
+release archives bundle the locked production wheel in `runtime-deps.zip`;
+application updates carry that dependency bundle with the application. Runtime
+imports use isolated Python mode and fail closed if urllib3 cannot be loaded.
 
-Production deployment through the current installer and signed offline updates
-remains unvalidated. Signed dependency distribution, v0.3 update compatibility,
-receipt, rollback and uninstall coverage, and privileged VM acceptance require
-separate follow-up work.
+Only compatible pure Python wheels that Python can import directly from a ZIP
+are supported. Native extensions, `.pth` startup hooks and wheels that require
+installation-layout processing are rejected. The new native deployment has
+not yet undergone fresh VM lifecycle validation; see the v0.4.0 release notes.

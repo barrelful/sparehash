@@ -19,7 +19,8 @@ the baseline uses authenticated serial administration and no guest NIC.
 Older v0.2 lifecycle evidence remains historical. These checks do not certify
 actual upstream mining performance, arbitrary hardware, real native/Proton
 gameplay or KDE/Gaming Mode behavior. Those remain owner testing of the final
-experimental release. v0.3.0 is Experimental/Beta, not stable.
+experimental release. The v0.3.0 lifecycle evidence does not cover the new v0.4
+native dependency bundle; fresh v0.4 VM lifecycle validation remains outstanding.
 
 Preflight `VALIDATED` means os-release ID/version matches Ubuntu `24.04` or
 Bazzite `44`; it does not authenticate the exact baseline image or all hardware
@@ -165,9 +166,10 @@ Authenticate the complete source archive and adjacent `.asc` with an independent
 confirmed maintainer key before fresh installation; see the [quick start](../README.md#select-and-authenticate-the-source).
 The owner-confirmed application primary pin is
 `23E9CE0E1C95324190571379766F2AE440E1019A`, never supplied by a candidate.
-Remove v0.2.1 receipt-aware and freshly install v0.3.0; no old-alpha migration exists.
+Remove the previous release using its supported uninstall command and freshly
+install v0.4.0; there is no backward-compatible migration.
 
-For v0.3+ applications, `sparehash --version` and `sparehash update --check` need
+For v0.4+ applications, `sparehash --version` and `sparehash update --check` need
 neither root nor controller access. Root `update`, `update --from ARCHIVE` and
 `update --recover` use one authenticated pipeline/transaction. Recovery also works
 through the protected previous-source CLI when live source is broken. Configuration,

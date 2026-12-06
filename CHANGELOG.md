@@ -7,7 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### v0.3.0 experimental release preparation
+## [0.4.0] - 2026-12-06
+
+**Experimental/Beta.** This release adds dependency-aware native deployments.
+It requires a one-time fresh installation; there is no backward-compatible
+migration from earlier releases. See [release notes](docs/release-0.4.0.md).
+
+### Added
+
+- Prometheus-compatible external blockers with multiple independently
+  configurable mining policies. Authorization fails closed, and each policy's
+  lease expires independently.
+- Locked production Python dependencies bundled into signed native releases and
+  application updates. Imports are isolated from host site packages.
+- Signed, dependency-aware application updates that install the application and
+  its bundled dependency ZIP together.
+- Runtime dependency packaging supports compatible, pure Python wheels that can
+  be imported directly from a ZIP. Native extensions and other wheel layouts
+  are rejected.
+
+### Migration
+
+- A one-time fresh installation is required. Earlier installations cannot be
+  upgraded in place; remove the previous release and install v0.4.0 fresh.
+
+### Validation
+
+- Native deployment VM lifecycle validation has not been run for this release.
+  See [v0.4.0 release notes](docs/release-0.4.0.md).
+
+### Signed application updater
 
 - Rootless/offline version and full source-commit identity; one dynamic version
   source and a clean exact-tag local archive build/sign/verify command.
@@ -23,10 +52,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   separately from XMRig. Exact-commit pre-tag builds require that signer and verify
   against installed trust; no private key or test bypass is shipped. Final
   signed-artifact verification remains required before owner-approved publication.
-- Final Ubuntu acceptance was run on a fresh signature-verified official cloud
-  image with a pinned stable CPU model; all seven update/recovery scenarios passed,
-  including forced power-off and broken-live-CLI recovery. The test driver now
-  durably removes its fixture-only interrupt marker before that power cycle.
+- The existing signed application update and recovery path retains its earlier
+  Ubuntu lifecycle acceptance evidence. That evidence does not validate the new
+  native v0.4 dependency deployment.
 
 ## [0.2.1] - 2026-11-01
 
@@ -161,7 +189,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - This is an experimental first release. See `README.md` for v1 limitations.
 
-[Unreleased]: https://github.com/barrelful/sparehash/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/barrelful/sparehash/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/barrelful/sparehash/compare/v0.3.0...v0.4.0
 [0.2.1]: https://github.com/barrelful/sparehash/releases/tag/v0.2.1
 [0.2.0]: https://github.com/barrelful/sparehash/releases/tag/v0.2.0
 [0.1.1]: https://github.com/barrelful/sparehash/releases/tag/v0.1.1
