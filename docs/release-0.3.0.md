@@ -1,7 +1,12 @@
-# v0.3.0 experimental release preparation
+# Historical v0.3.0 release preparation
 
-**Not yet tagged or published.** This is the application updater release, not a
-deployment framework. Runtime remains standard-library-only, Python >=3.11.
+> Historical release notes retained for context. The v0.4.0 release supersedes
+> this plan and adds bundled runtime dependencies. Use
+> [v0.4.0 release preparation](release-0.4.0.md) for current build and asset
+> instructions; do not use the v0.3.0 source archive commands below for v0.4.
+
+This document records the application updater scope and validation plan from
+before dependency-aware native deployment. It is not the current release guide.
 
 ## Delivered scope
 

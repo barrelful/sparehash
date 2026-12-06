@@ -1,12 +1,12 @@
 # SpareHash
 
-> **Experimental v0.3.0 release preparation — not yet published.** SpareHash is a young system-level project.
+> **Experimental v0.4.0 release preparation — not yet published.** SpareHash is a young system-level project.
 > It has been tested on a limited set of Linux distributions. Review this
 > README, `SECURITY.md`, `docs/platforms.md`, and the limitations section
 > before installing on a machine you care about.
 
 Release scope and limitations are in the
-[v0.3.0 release notes](docs/release-0.3.0.md); the
+[v0.4.0 release notes](docs/release-0.4.0.md); the
 [candidate report](docs/release-0.2-candidate.md) preserves historical evidence.
 For a supervised installation
 and real-game tests, use the [owner checklist](docs/testing-0.2-owner.md).
@@ -36,7 +36,7 @@ Licensed under GPL-3.0-or-later. See `LICENSE` and `THIRD_PARTY_NOTICES.md`.
 - **Does not:** mine as root.
 - **Does not:** change DNS, firewall, SELinux, AppArmor, sysctl, or bootloader
   settings.
-- **Does not:** enable MSR optimisation, GPU mining, or 1GiB hugepages in v0.3.
+- **Does not:** enable MSR optimisation, GPU mining, or 1GiB hugepages.
 - **Does not:** provide public pool presets or calculate mining profitability.
 
 ## Supported platforms
@@ -70,7 +70,8 @@ Requirements:
 - systemd as PID 1 (tested: Ubuntu systemd 255; Bazzite systemd 259)
 - Python 3.11 or newer
 - System GPG for archive authentication (no Python cryptography dependency)
-- No additional Python packages required at runtime
+- Runtime dependencies are bundled with the signed release; no system package
+  installation is required for Python dependencies
 
 ## Preflight check
 
@@ -103,7 +104,7 @@ bundled at release time in `sparehash/runtime-deps.zip`; the installed system
 does not download Python packages. Only ZIP-importable pure Python wheels are
 supported, and third-party source is not committed to this repository.
 
-The owner-confirmed v0.3.0 application signer is the existing Nitrokey certificate:
+The owner-confirmed application signer is the existing Nitrokey certificate:
 **`23E9CE0E1C95324190571379766F2AE440E1019A`** (full primary fingerprint).
 Do not install an unsigned development archive or trust a key bundled only inside
 the same download. Once the experimental release is approved and published,
@@ -147,8 +148,9 @@ sudo ./install.sh --acknowledge-unverified --no-start --no-enable
 Without `--acknowledge-unverified`, preflight/install still returns 2. This flag
 does not override unsupported platforms, unsafe/missing capabilities, ownership
 checks or existing-install refusal. Unattended installs still require separate
-`--answers FILE --yes` consent. There is no v0.2.1 migration: complete receipt-aware
-removal and fresh v0.3.0 installation first. Subsequent v0.3+ application updates
+`--answers FILE --yes` consent. There is no backward-compatible migration:
+complete receipt-aware removal and fresh v0.4.0 installation first. Subsequent
+v0.4+ application updates
 use [the signed updater](docs/updating.md), not the installer.
 
 For a fresh installation, the interactive installer installs the required files:
@@ -581,7 +583,7 @@ query.
 
 ## Application updates, deferred workflows and uninstall
 
-Signed v0.3+ application updates and interrupted-update recovery are supported;
+Signed v0.4+ application updates and interrupted-update recovery are supported;
 see [updating](docs/updating.md). `update --check` is read-only; root `update`
 downloads/verifies/applies, `update --from ARCHIVE` is offline, and
 `update --recover` restores one incomplete operation. No XMRig update or
@@ -728,7 +730,7 @@ resolver. SpareHash does not change DNS settings.
 ### `sparehash uninstall` fails with "lifecycle busy"
 
 An application or historical operation may be holding the lease. Let an active
-operation finish, then retry. For an incomplete v0.3+ app transaction use
+operation finish, then retry. For an incomplete v0.4+ app transaction use
 `sudo sparehash update --recover`; for historical holds seek maintainer help.
 Inspect `sparehash logs` and the lifecycle records before recovery. A controller
 restart doesn't clear an external hold, and the reinstall flag doesn't erase an
