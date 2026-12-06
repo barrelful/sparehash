@@ -115,7 +115,7 @@ def resolve_pool(host: str) -> bool:
     if host.endswith('.invalid'):
         return False
     try:
-        result = subprocess.run(('/usr/bin/python3', '-I', '-c',
+        result = subprocess.run(('/usr/bin/python3', '-I', '-S', '-B', '-c',
                                  'import socket,sys; socket.getaddrinfo(sys.argv[1], None)', host),
                                 timeout=2, check=False, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, env={'LC_ALL': 'C'})
