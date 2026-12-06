@@ -6,9 +6,9 @@ import os
 import subprocess
 import tempfile
 import unittest
-from unittest import mock
 from pathlib import Path
 from typing import Final
+from unittest import mock
 
 from sparehash import xmrig_detect as detect
 
@@ -101,7 +101,8 @@ class XmrigDetectTests(unittest.TestCase):
 
     def test_package_owned_candidate_is_distro_managed(self) -> None:
         runner = FakeRunner(owned=True)
-        result = detect.package_owned(Path("/usr/bin/xmrig"), runner=detect.metadata_adapter(runner))
+        with mock.patch.object(detect.shutil, "which", return_value="/usr/bin/dpkg-query"):
+            result = detect.package_owned(Path("/usr/bin/xmrig"), runner=detect.metadata_adapter(runner))
         self.assertTrue(result)
         self.assertTrue(all(argv[0].startswith("/") for argv in runner.calls))
 

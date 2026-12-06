@@ -290,7 +290,7 @@ class AnalyzerTests(unittest.TestCase):
                 _ = (directory / f"{target}.target").write_text("[Unit]\nDefaultDependencies=no\n")
             systemd.install_units(systemd.render(capabilities()), directory)
             # When
-            result = subprocess.run(("/usr/bin/systemd-analyze", "verify", f"--root={root}",
+            result = subprocess.run((shutil.which("systemd-analyze"), "verify", f"--root={root}",
                                      *(str(directory / name) for name in systemd.UNIT_NAMES)),
                                     capture_output=True, text=True, timeout=10, check=False)
             # Then
