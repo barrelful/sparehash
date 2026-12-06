@@ -6,20 +6,15 @@ your work under the same license.
 
 ## Development setup
 
-SpareHash uses only the Python standard library at runtime and requires
-Python 3.11 or newer.
+SpareHash requires Python 3.11 or newer. urllib3 is the sole runtime
+dependency and is used by the optional external policy provider. Hypothesis
+is used only for development tests.
 
 For development, we recommend [uv](https://docs.astral.sh/uv/):
 
 ```bash
 uv sync --locked
 .venv/bin/python -m pytest tests/ -q
-```
-
-You can also use the system Python directly:
-
-```bash
-python3 -m pytest tests/ -q
 ```
 
 ## Running checks

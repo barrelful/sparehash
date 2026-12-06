@@ -112,5 +112,5 @@ uv build
 ```
 
 CI covers Python 3.11–3.14, scoped release lint, documentation inventory and clean
-builds with no mandatory runtime dependencies and GPL/notice inspection. CI does
+builds with urllib3 as the sole runtime dependency and GPL/notice inspection. CI does
 not run privileged/destructive VM acceptance or certify hardware/gameplay.

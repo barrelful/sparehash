@@ -12,8 +12,22 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal, NewType, Protocol, assert_never
 
-from .ipc import (Command, DebugCommand, Document, IPCError, LifecycleBegin, LifecycleEnd,
-                    LifecycleStatus, Outcome, Peer, ROOT_ONLY, Request, Uid, Verb, call)
+from .ipc import (
+    ROOT_ONLY,
+    Command,
+    DebugCommand,
+    Document,
+    IPCError,
+    LifecycleBegin,
+    LifecycleEnd,
+    LifecycleStatus,
+    Outcome,
+    Peer,
+    Request,
+    Uid,
+    Verb,
+    call,
+)
 from .lifecycle_lease import LeaseError, Purpose, is_purpose
 from .power import Evidence, PowerSample, blocked
 from .state import BLOCKERS, BlockerState, StatePersistenceError
@@ -200,6 +214,7 @@ class CommandOwner(Protocol):
     def end_external(self, token: str, outcome: Outcome) -> bool: ...
     def shutdown(self) -> None: ...
     def gaming_status(self) -> Document: ...
+    def external_status(self) -> Document: ...
 
 
 def dispatch(owner: CommandOwner, request: Request, peer: Peer) -> Document:
@@ -251,6 +266,7 @@ def dispatch(owner: CommandOwner, request: Request, peer: Peer) -> Document:
             try:
                 match verb:
                     case Verb.STATUS:
+                        external = owner.external_status()
                         observation = owner.observation
                         age = None if observation is None else owner.ports.clock() - observation.at
                         return {"ok": True, "ready": owner.ready, "blockers": list(owner.state.active()),
@@ -258,6 +274,7 @@ def dispatch(owner: CommandOwner, request: Request, peer: Peer) -> Document:
                                 "running": owner.running,
                                 "reasons": {name: value[0] for name, value in owner.state.active().items()},
                                 "observation_age": age, "gaming_detection": owner.gaming_status(),
+                                **({"external_policies": external} if external else {}),
                                 "gaming": [] if observation is None else
                                 [[uid, active] for uid, active in observation.gaming]}
                     case Verb.AUTHORIZE_START:

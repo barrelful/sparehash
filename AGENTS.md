@@ -35,7 +35,8 @@ tests must be run inside a disposable VM from the lab.
 
 ## Project conventions
 
-- The runtime is standard-library-only; do not add a runtime dependency.
+- The external policy provider uses urllib3. Adding further runtime
+  dependencies requires explicit owner approval.
 - The project targets Python >=3.11; CI covers 3.11–3.14. The test
   runner uses `uv sync --locked` once and then `.venv/bin/python -m
   pytest`.

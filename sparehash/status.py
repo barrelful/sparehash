@@ -66,6 +66,7 @@ class StatusSnapshot:
     gaming: tuple[Gaming, ...] = ()
     coverage_tier: CoverageTier = "UNVERIFIED"
     gaming_detection: ipc.Document | None = None
+    external_policies: ipc.Document | None = None
     thermal_sensor: str | None = None
     temperature_c: float | None = None
     hugepages_actual: int | None = None
@@ -187,6 +188,7 @@ class LiveProvider:
         users: list[Gaming] = []
         gaming = raw.get('gaming')
         detection = raw.get('gaming_detection')
+        external = raw.get('external_policies')
         if isinstance(gaming, list):
             for entry in gaming:
                 if (isinstance(entry, list) and len(entry) == 2 and type(entry[0]) is int
@@ -223,6 +225,7 @@ class LiveProvider:
                                 miner='running/unverified' if running else 'stopped', blockers=blockers,
                                 power=power, gaming=tuple(users),
                                 gaming_detection=detection if isinstance(detection, dict) else None,
+                                external_policies=external if isinstance(external, dict) else None,
                                 thermal_sensor=str(sensor.path) if sensor else None,
                                 temperature_c=temperature, numa_nodes=nodes or None,
                                 hugepages_actual=number(Path('/sys/kernel/mm/hugepages/hugepages-2048kB/nr_hugepages')),
@@ -253,6 +256,8 @@ def _memory_node(path: Path) -> bool:
 def format_status(snapshot: StatusSnapshot, json_output: bool = False) -> str:
     """One JSON contract drives both formats; unknown is never converted to clear."""
     data = decode_json(json.dumps(asdict(snapshot)))
+    if snapshot.external_policies is None:
+        _ = data.pop('external_policies', None)
     data['thermal_status'] = 'UNAVAILABLE' if snapshot.temperature_c is None else 'available'
     data['numa_warning'] = None if snapshot.numa_nodes is not None and len(snapshot.numa_nodes) == 1 else 'NUMA allocation unavailable'
     data['hugepages_attainment'] = ('unavailable' if snapshot.hugepages_actual is None or snapshot.hugepages_target is None

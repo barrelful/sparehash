@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Final, Literal, Protocol, assert_never
 
 from . import ipc
-from .state import BLOCKERS
+from .state import BLOCKERS, EXTERNAL_BLOCKER
 from .sysdetect import FIXED_PATH
 
 HELPER_TIMEOUT: Final = 30.0
@@ -114,7 +114,8 @@ def manual(command: Literal["pause", "resume"], client: Client = ipc.call) -> in
                     raise OperationError(command, "manual resume accepted; blocker status unavailable")
                 active: list[tuple[str, str]] = []
                 for name in blockers:
-                    if not isinstance(name, str) or name not in BLOCKERS or not isinstance(reasons.get(name), str):
+                    if (not isinstance(name, str) or name not in (*BLOCKERS, EXTERNAL_BLOCKER)
+                            or not isinstance(reasons.get(name), str)):
                         raise OperationError(command, "manual resume accepted; invalid blocker status")
                     reason = reasons[name]
                     if isinstance(reason, str):

@@ -303,6 +303,61 @@ the full XMRig configuration including a localhost-only API access token. This
 token is generated once at install time and preserved across reconfiguration.
 Never share it.
 
+### External mining policies
+
+External policies are disabled by default. To enable them in a development
+installation with urllib3 available to the controller, add this example to
+`/etc/sparehash/config.toml`. Replace the URL with your Prometheus-compatible
+server and the `instance` label with your Node Exporter target. The URL can
+include a path prefix such as `/prometheus`.
+
+```toml
+[external]
+enabled = true
+
+[[external.policies]]
+name = "available_memory"
+url = "https://monitor.example.internal/prometheus"
+query = '''
+(
+  node_memory_MemAvailable_bytes{job="node",instance="nas:9100"}
+  / node_memory_MemTotal_bytes{job="node",instance="nas:9100"}
+  > bool 0.20
+)
+and on (job, instance) (up{job="node",instance="nas:9100"} == 1)
+and on (job, instance) (
+  time() - timestamp(node_memory_MemAvailable_bytes{job="node",instance="nas:9100"}) < 30
+)
+and on (job, instance) (
+  time() - timestamp(node_memory_MemTotal_bytes{job="node",instance="nas:9100"}) < 30
+)
+'''
+poll_interval_seconds = 10
+request_timeout_seconds = 3
+max_lease_seconds = 30
+```
+
+In the backend's query UI, verify that the expression returns a single sample
+with value `1` when mining is permitted. Then restart the controller and check
+the policy status:
+
+```bash
+sudo systemctl restart sparehash.service
+sudo sparehash status --json
+```
+
+Look under `external_policies` for the policy's state, reason, observation age
+and remaining authorization. A value of `0` blocks mining. Missing, invalid or
+expired results also block mining. Add another `[[external.policies]]` block
+with a unique name to require another query. Every enabled policy and the
+native safety checks must clear. To turn off polling, set `enabled = false` in
+`[external]` and restart the controller.
+
+The [external policy guide](docs/external-policies.md) covers timing, TLS and
+queries that also check sample coverage over a time window. Production
+installation and signed offline updates with this dependency remain
+unvalidated.
+
 ### MSR
 
 MSR (model-specific register) access is unavailable in v0.2. The rendered XMRig
@@ -314,7 +369,7 @@ section accepts only `enabled = false`; any other value is rejected.
 
 SpareHash uses a blocker-based readiness system. The controller evaluates all
 blockers on every reconciliation cycle. Mining starts only when every blocker is
-clear. The four registry blockers are:
+clear. The four native blockers are:
 
 - **Battery**: credible battery inventory with on-battery/Discharging status, or
   unknown/stale power evidence (fail-closed)

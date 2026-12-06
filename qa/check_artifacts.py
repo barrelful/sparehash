@@ -1,6 +1,7 @@
 """Read-only wheel/sdist licence, source and dependency checks (stdlib only)."""
 
 import email
+import re
 import sys
 import tarfile
 import zipfile
@@ -13,7 +14,8 @@ def check(directory: Path, *, source: Path | None = None) -> None:
     source = Path(__file__).resolve().parents[1] if source is None else source
     with zipfile.ZipFile(wheel) as archive:
         metadata = email.message_from_bytes(archive.read(next(n for n in archive.namelist() if n.endswith(".dist-info/METADATA"))))
-        assert not metadata.get_all("Requires-Dist"), "mandatory runtime dependencies are forbidden"
+        requirements = metadata.get_all("Requires-Dist", [])
+        assert len(requirements) == 1 and re.fullmatch(r"urllib3[<>=,0-9. ]+", requirements[0]), requirements
         assert archive.read("sparehash/THIRD_PARTY_NOTICES.md") == (source / "THIRD_PARTY_NOTICES.md").read_bytes()
         licence = next(n for n in archive.namelist() if n.endswith("/licenses/LICENSE"))
         assert archive.read(licence) == (source / "LICENSE").read_bytes()
@@ -23,7 +25,7 @@ def check(directory: Path, *, source: Path | None = None) -> None:
         for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
             member = next(n for n in archive.getnames() if n.endswith("/" + name))
             assert archive.extractfile(member).read() == (source / name).read_bytes()
-    print("Artifacts passed: source, GPL/attribution, no runtime dependencies")
+    print("Artifacts passed: source, GPL/attribution, urllib3 as the only runtime dependency")
 
 
 if __name__ == "__main__":
