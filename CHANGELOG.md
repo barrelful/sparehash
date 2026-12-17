@@ -25,9 +25,13 @@ migration from earlier releases. See [release notes](docs/release-0.4.0.md).
 - Runtime dependency packaging supports compatible, pure Python wheels that can
   be imported directly from a ZIP. Native extensions and other wheel layouts
   are rejected.
+- GitHub Actions builds, signs and verifies native release assets with the
+  project Ed25519 certificate before tagging and publishing a prerelease.
 
 ### Migration
 
+- Application signing trust changes to the project certificate. Earlier
+  installations reject signatures from the new signer.
 - A one-time fresh installation is required. Earlier installations cannot be
   upgraded in place; remove the previous release and install v0.4.0 fresh.
 
@@ -48,10 +52,8 @@ migration from earlier releases. See [release notes](docs/release-0.4.0.md).
 - Journal-based mining inhibition even with a missing lifecycle hold, protected
   receipt refresh and removal of validated owned updater leftovers.
 - Superseded migration/completion engine and installer upgrade flags removed.
-- The owner-confirmed existing Nitrokey public certificate/primary pin is bundled
-  separately from XMRig. Exact-commit pre-tag builds require that signer and verify
-  against installed trust; no private key or test bypass is shipped. Final
-  signed-artifact verification remains required before owner-approved publication.
+- The project Ed25519 public certificate is bundled separately from XMRig trust.
+  Exact-commit pre-tag builds verify the bundle against the installed application pin.
 - The existing signed application update and recovery path retains its earlier
   Ubuntu lifecycle acceptance evidence. That evidence does not validate the new
   native v0.4 dependency deployment.

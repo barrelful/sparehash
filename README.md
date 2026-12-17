@@ -104,35 +104,47 @@ bundled at release time in `sparehash/runtime-deps.zip`; the installed system
 does not download Python packages. Only ZIP-importable pure Python wheels are
 supported, and third-party source is not committed to this repository.
 
-The owner-confirmed application signer is the existing Nitrokey certificate:
-**`23E9CE0E1C95324190571379766F2AE440E1019A`** (full primary fingerprint).
-Do not install an unsigned development archive or trust a key bundled only inside
-the same download. Once the experimental release is approved and published,
-obtain `sparehash-0.4.0-bundle-v2.tar.gz` and its adjacent `.asc` asset from the
-[release page](https://github.com/barrelful/sparehash/releases), plus
-the maintainer public certificate from an independently confirmed channel.
+SpareHash v0.4.0 switches application trust to a project-owned Ed25519 OpenPGP
+certificate with the primary fingerprint **`D578F297E236EB69E05B1302B8CE163AFAFAF1D3`**.
+Earlier installations reject the new signer and require the fresh installation
+described above. Obtain the public certificate and confirm its full primary
+fingerprint with the maintainer over an independently authenticated channel.
 
-Import that certificate into an isolated keyring and compare its **full primary
-fingerprint** with the independently confirmed value above, using a trusted
-channel rather than only the candidate download. Then verify the complete archive:
+Download `sparehash-0.4.0-bundle-v2.tar.gz` and its adjacent `.asc` asset from the
+[release page](https://github.com/barrelful/sparehash/releases). Save the
+independently obtained certificate as `sparehash-release-public.asc`. Enter the
+independently confirmed uppercase primary fingerprint when prompted.
 
 ```sh
-VERIFY_HOME=$(mktemp -d)
-chmod 700 "$VERIFY_HOME"
-gpg --no-options --homedir "$VERIFY_HOME" --import maintainer-confirmed.asc
-gpg --no-options --homedir "$VERIFY_HOME" --fingerprint
-# STOP unless the full primary fingerprint matches the independently confirmed one.
-gpg --no-options --homedir "$VERIFY_HOME" --verify sparehash-0.4.0-bundle-v2.tar.gz.asc sparehash-0.4.0-bundle-v2.tar.gz &&
-mkdir sparehash-0.4.0 &&
-tar -C sparehash-0.4.0 -xzf sparehash-0.4.0-bundle-v2.tar.gz
+(
+  set -eu
+  printf '%s' 'Independently confirmed primary fingerprint: '
+  read -r EXPECTED_FINGERPRINT
+  VERIFY_HOME=$(mktemp -d)
+  trap 'rm -rf -- "$VERIFY_HOME"' EXIT
+  gpg --no-options --homedir "$VERIFY_HOME" --batch --import sparehash-release-public.asc
+  listing=$(gpg --no-options --homedir "$VERIFY_HOME" --batch --with-colons --list-keys)
+  printf '%s\n' "$listing" | awk -F: -v pin="$EXPECTED_FINGERPRINT" '
+    $1 == "pub" { primary = 1; count++ }
+    $1 == "fpr" && primary { matched = ($10 == pin); primary = 0 }
+    END { exit !(count == 1 && matched) }
+  '
+  gpg --no-options --homedir "$VERIFY_HOME" --batch --no-auto-key-retrieve \
+    --verify sparehash-0.4.0-bundle-v2.tar.gz.asc sparehash-0.4.0-bundle-v2.tar.gz
+  mkdir sparehash-0.4.0
+  tar -C sparehash-0.4.0 -xzf sparehash-0.4.0-bundle-v2.tar.gz
+)
+```
+
+Continue only after verification and extraction succeed. The detached signature
+authenticates the native archive. The archive stamps the full source commit for
+installed build identity.
+
+```sh
 cd sparehash-0.4.0
 python3 -I -S -B sparehash/__main__.py --version
 sudo ./install.sh --preflight
 ```
-
-Do not proceed if any verification command fails. A signed Git tag or convenience
-checksum alone does not authenticate an attached archive. Installed identity uses
-the archive's full source-commit stamp and does not need Git.
 
 ### Linux Mint and other UNVERIFIED platforms
 

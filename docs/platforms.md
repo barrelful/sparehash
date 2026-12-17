@@ -164,8 +164,8 @@ or corrupt record is not cleared. Never delete lifecycle files to bypass this.
 
 Authenticate the complete source archive and adjacent `.asc` with an independently
 confirmed maintainer key before fresh installation; see the [quick start](../README.md#select-and-authenticate-the-source).
-The owner-confirmed application primary pin is
-`23E9CE0E1C95324190571379766F2AE440E1019A`, never supplied by a candidate.
+The [release notes](release-0.4.0.md#application-signing-trust) document the
+project-owned Ed25519 application signing certificate.
 Remove the previous release using its supported uninstall command and freshly
 install v0.4.0; there is no backward-compatible migration.
 

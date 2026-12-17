@@ -90,8 +90,9 @@ def test_real_signed_offline_staging(signing_key, tmp_path: Path) -> None:
     assert archive.is_file() and signature.is_file()
 
 
-@pytest.mark.parametrize("selection", ["tag", "commit"])
-def test_clean_builder_stamps_and_verifies(signing_key, tmp_path: Path, monkeypatch, selection: str) -> None:
+@pytest.mark.parametrize(("selection", "options"), [("tag", []), ("commit", ["--non-interactive"])])
+def test_clean_builder_stamps_and_verifies(signing_key, tmp_path: Path, monkeypatch, capsys,
+                                          selection: str, options: list[str]) -> None:
     import tarfile
 
     from qa import build_release as builder
@@ -133,7 +134,7 @@ path = "sparehash/__init__.py"
     monkeypatch.setenv("GNUPGHOME", str(home))
     monkeypatch.setattr("sys.argv", ["build_release.py", "--" + selection,
                                       f"v{__version__}" if selection == "tag" else commit, "--sign", pin,
-                                      "--output", str(output)])
+                                      "--output", str(output), *options])
     assert builder.main() == 0
     if selection == "commit":
         assert not subprocess.check_output(["git", "-C", str(root), "tag", "--list"], text=True).strip()
@@ -155,6 +156,20 @@ path = "sparehash/__init__.py"
     (root / "sparehash/__init__.py").write_text("# dirty\n")
     with pytest.raises(SystemExit):
         builder.main()
+    assert "clean checkout at the exact selected tag/commit" in capsys.readouterr().err
+    subprocess.run(["git", "-C", str(root), "restore", "sparehash/__init__.py"], check=True)
+    subprocess.run(["git", "-C", str(root), "tag", "v999.0.0", commit], check=True)
+    monkeypatch.setattr("sys.argv", ["build_release.py", "--tag", "v999.0.0", "--sign", pin])
+    with pytest.raises(SystemExit):
+        builder.main()
+    assert "tag does not match authoritative package version" in capsys.readouterr().err
+    subprocess.run(["git", "-C", str(root), "-c", "user.name=Fixture",
+                    "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-m", "other HEAD"],
+                   check=True, capture_output=True)
+    monkeypatch.setattr("sys.argv", ["build_release.py", "--commit", commit, "--sign", pin])
+    with pytest.raises(SystemExit):
+        builder.main()
+    assert "clean checkout at the exact selected tag/commit" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("selector,signer", [("main", None), ("a" * 40, "B" * 40)])
@@ -173,7 +188,7 @@ def test_bundled_production_certificate_matches_independently_confirmed_primary(
     from sparehash.app_release import APP_GPG_FINGERPRINT, APP_PUBLIC_KEY
     from sparehash.xmrig_verify import XMRIG_GPG_FINGERPRINT, run_gpg
 
-    assert APP_GPG_FINGERPRINT == "23E9CE0E1C95324190571379766F2AE440E1019A"
+    assert APP_GPG_FINGERPRINT == "D578F297E236EB69E05B1302B8CE163AFAFAF1D3"
     assert APP_GPG_FINGERPRINT != XMRIG_GPG_FINGERPRINT
     home = tmp_path / "public-keyring"
     home.mkdir(mode=0o700)
@@ -181,6 +196,21 @@ def test_bundled_production_certificate_matches_independently_confirmed_primary(
     certificate.write_bytes(APP_PUBLIC_KEY)
     run_gpg(home, ("--import", str(certificate)), "import")
     listing = run_gpg(home, ("--with-colons", "--with-subkey-fingerprint", "--list-keys"), "fingerprint")
-    assert len([line for line in listing.splitlines() if line.startswith("pub:")]) == 1
+    primary, = (line.split(":") for line in listing.splitlines() if line.startswith("pub:"))
+    assert primary[16] == "ed25519"
     assert f"fpr:::::::::{APP_GPG_FINGERPRINT}:" in listing
-    assert "fpr:::::::::3BA6A67F3A744D30C11772D6E2BB137A69EC321F:" in listing
+
+
+@pytest.mark.skipif(shutil.which("gpg") is None, reason="GPG required")
+def test_production_trust_rejects_previous_release_signer(tmp_path: Path) -> None:
+    # The historical v0.3.0 tag supplies real signed bytes from the old key.
+    # At the trust boundary, the detached verifier only sees bytes and signature.
+    signed_tag = (Path(__file__).parent / "fixtures/v0.3.0-signed-tag.txt").read_bytes()
+    payload, marker, armor = signed_tag.partition(b"-----BEGIN PGP SIGNATURE-----")
+    assert payload and marker and armor
+    artifact = tmp_path / "historical-tag"
+    signature = tmp_path / "historical-tag.asc"
+    artifact.write_bytes(payload)
+    signature.write_bytes(marker + armor)
+    with pytest.raises(AppReleaseError, match="signature verification failed: signature"):
+        verify_archive(artifact, signature)

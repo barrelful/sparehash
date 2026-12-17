@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 SpareHash contributors
-"""Build, stamp, sign and verify one clean exact tag/commit. Keys stay local."""
+"""Build, stamp, sign and verify one clean exact tag/commit."""
 from __future__ import annotations
 
 import argparse
@@ -29,6 +29,7 @@ def main() -> int:
     selection.add_argument("--tag", help="exact numeric release tag")
     selection.add_argument("--commit", help="full source SHA for pre-tag artifact preparation; creates no tag")
     parser.add_argument("--sign", required=True, help="full primary fingerprint in your local keyring")
+    parser.add_argument("--non-interactive", action="store_true", help="sign with an unprotected key without pinentry")
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
     args = parser.parse_args()
     if args.tag is not None and re.fullmatch(r"v\d+\.\d+\.\d+", args.tag) is None:
@@ -81,13 +82,15 @@ def main() -> int:
         (Path(directory) / "sparehash/runtime-deps.zip").unlink()
         subprocess.run(["uv", "build", "--out-dir", str(args.output.absolute()), directory],
                        check=True, timeout=120)
+    signing_options = (["--no-options", "--batch", "--no-tty", "--pinentry-mode", "error"] if args.non_interactive
+                       else ["--batch", "--pinentry-mode", "ask"])
     try:
-        subprocess.run(["gpg", "--batch", "--pinentry-mode", "ask", "--armor", "--local-user", args.sign, "--output", str(signature),
+        subprocess.run(["gpg", *signing_options, "--armor", "--local-user", args.sign, "--output", str(signature),
                         "--detach-sign", str(archive)], check=True, timeout=120)
     except (OSError, subprocess.SubprocessError) as error:
         signature.unlink(missing_ok=True)
-        print(f"Signing did not complete ({type(error).__name__}); prepared archive/packages retained at {args.output}. "
-              "Use normal local pinentry/touch to sign; never supply a PIN in command arguments.", file=sys.stderr)
+        print(f"Signing did not complete ({type(error).__name__}); prepared archive/packages retained at {args.output}.",
+              file=sys.stderr)
         return 1
     # Production must authenticate against the installed pin/certificate, never
     # a key exported from the signing keyring or supplied by the candidate.

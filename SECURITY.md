@@ -62,12 +62,10 @@ SpareHash is designed around these security properties:
   offline input is privately snapshotted and verified by isolated system GPG
   against a separately pinned application primary signer before extraction or
   candidate execution. Extraction rejects links, traversal, duplicates and
-  special files, with bounded sizes/counts. The owner-confirmed application primary
-  fingerprint is `23E9CE0E1C95324190571379766F2AE440E1019A` (existing Nitrokey
-  signing subkey); only its public certificate is bundled. Missing/incorrect
-  trust refuses rather than accepting test keys or candidate-exported trust.
-  An untrusted candidate cannot supply its own trust anchor. Fresh installation
-  requires independently authenticated key/fingerprint and archive signature.
+  special files, with bounded sizes/counts. v0.4.0 adopts a project-owned Ed25519
+  certificate. Fresh installation requires an independently authenticated
+  certificate and fingerprint plus a verified archive signature. See
+  [application signing trust](docs/release-0.4.0.md#application-signing-trust).
   An incomplete/corrupt app journal inhibits authorization even without its
   separate hold. Ordinary failures restore the protected previous app; interrupted
   recovery repeats restoration, while committed records only finalise. No
