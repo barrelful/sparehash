@@ -31,11 +31,11 @@ includes numeric GitHub pre-releases and requires the `bundle-v2.tar.gz`/signatu
 availability does not authenticate an archive. Both update paths use the same
 staged detached-GPG verification before extraction or candidate execution.
 
-The owner-confirmed application primary fingerprint is
-**`23E9CE0E1C95324190571379766F2AE440E1019A`**. Its public certificate is bundled in
-the installed application, independently of XMRig; signing uses the existing
-Nitrokey OpenPGP signing subkey. A candidate key, test fixture or signed Git tag
-alone does not establish archive trust. Missing/incorrect trust still fails closed.
+Application updates use the public certificate and primary fingerprint pinned in
+the installed application. v0.4.0 adopts the project-owned Ed25519 certificate.
+Installations pinned to the previous certificate reject the new signer and
+require a fresh installation. See [application signing trust](release-0.4.0.md#application-signing-trust)
+for the pinned fingerprint and independent verification.
 
 ## Failure and interruption
 

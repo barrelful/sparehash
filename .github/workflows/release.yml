@@ -1,0 +1,211 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 SpareHash contributors
+
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sparehash-release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  GH_REPO: barrelful/sparehash
+
+jobs:
+  prepare:
+    if: github.repository == 'barrelful/sparehash' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.source.outputs.version }}
+      tag: ${{ steps.source.outputs.tag }}
+      fingerprint: ${{ steps.source.outputs.fingerprint }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Validate release source and public certificate
+        id: source
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain --untracked-files=normal)"
+          version=$(python3 -c 'from sparehash import __version__; from sparehash.app_release import version_tuple; version_tuple(__version__); print(__version__)')
+          fingerprint=$(python3 -c 'from sparehash.app_release import APP_GPG_FINGERPRINT; print(APP_GPG_FINGERPRINT)')
+          [[ "$fingerprint" =~ ^[0-9A-F]{40}$ ]]
+          public_home=$(mktemp -d)
+          trap 'rm -rf -- "$public_home"' EXIT
+          python3 -c 'import sys; from sparehash.app_release import APP_PUBLIC_KEY; sys.stdout.buffer.write(APP_PUBLIC_KEY)' |
+            gpg --no-options --homedir "$public_home" --batch --no-tty --with-colons --show-keys |
+            awk -F: -v pin="$fingerprint" '
+              $1 == "pub" { primary = 1; count++; ed25519 = ($17 == "ed25519") }
+              $1 == "fpr" && primary { matched = ($10 == pin); primary = 0 }
+              END { exit !(count == 1 && ed25519 && matched) }
+            ' || { echo "The pinned project Ed25519 public certificate must be enrolled before release." >&2; exit 1; }
+          printf 'version=%s\ntag=v%s\nfingerprint=%s\n' "$version" "$version" "$fingerprint" >> "$GITHUB_OUTPUT"
+
+      - name: Check release and tag availability
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.source.outputs.tag }}
+        run: bash qa/check_release_available.sh
+
+  checks:
+    needs: prepare
+    uses: ./.github/workflows/ci.yml
+
+  sign-and-publish:
+    needs: [prepare, checks]
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      FINGERPRINT: ${{ needs.prepare.outputs.fingerprint }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          enable-cache: false
+
+      - name: Recheck availability with draft visibility and prepare notes
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash qa/check_release_available.sh
+          output=$(mktemp -d "$RUNNER_TEMP/sparehash-release.XXXXXX")
+          awk -v version="$VERSION" '
+            /^## / { if (section) exit; section = ($2 == "[" version "]"); next }
+            section { print; if (NF) found = 1 }
+            END { exit !found }
+          ' CHANGELOG.md |
+            sed "s|](docs/|](https://github.com/$GH_REPO/blob/$GITHUB_SHA/docs/|g" > "$output/release-notes.md"
+          printf 'output=%s\n' "$output" >> "$GITHUB_OUTPUT"
+
+      - name: Build, sign and verify archive, packages and tag
+        env:
+          RELEASE_GPG_PRIVATE_KEY: ${{ secrets.RELEASE_GPG_PRIVATE_KEY }}
+          OUTPUT: ${{ steps.prepare.outputs.output }}
+        run: |
+          export -n RELEASE_GPG_PRIVATE_KEY
+          : "${RELEASE_GPG_PRIVATE_KEY:?Configure RELEASE_GPG_PRIVATE_KEY in the release environment}"
+          keyrings=$(mktemp -d "$RUNNER_TEMP/sparehash-keyrings.XXXXXX")
+          cleanup() {
+            gpgconf --homedir "$keyrings/sign" --kill all || true
+            gpgconf --homedir "$keyrings/verify" --kill all || true
+            rm -rf -- "$keyrings"
+          }
+          trap cleanup EXIT
+          trap 'exit 1' HUP INT TERM
+          install -d -m 0700 "$keyrings/sign" "$keyrings/verify"
+          export GNUPGHOME="$keyrings/sign"
+          printf '%s\n' "$RELEASE_GPG_PRIVATE_KEY" |
+            gpg --no-options --batch --no-tty --quiet --import 2>/dev/null ||
+            { echo "Could not import the release environment signing key." >&2; exit 1; }
+          unset RELEASE_GPG_PRIVATE_KEY
+          gpg --no-options --batch --no-tty --with-colons --list-secret-keys |
+            awk -F: -v pin="$FINGERPRINT" '
+              $1 == "sec" { primary = 1; count++ }
+              $1 == "fpr" && primary { matched = ($10 == pin); primary = 0 }
+              END { exit !(count == 1 && matched) }
+            ' || { echo "The imported signing key must match the pinned primary fingerprint." >&2; exit 1; }
+
+          python qa/build_release.py --commit "$GITHUB_SHA" --sign "$FINGERPRINT" --non-interactive --output "$OUTPUT"
+          python - "$OUTPUT" "$VERSION" "$GITHUB_SHA" <<'PY'
+          import sys
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from qa.check_artifacts import check
+          from sparehash.app_release import extract_archive
+
+          output, version, commit = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+          archive = output / f"sparehash-{version}-bundle-v2.tar.gz"
+          # The builder verified the detached signature. Extraction also requires runtime-deps.zip.
+          with TemporaryDirectory() as work:
+              source = Path(work) / "source"
+              if extract_archive(archive, source) != (version, commit):
+                  raise SystemExit("Signed bundle version or commit disagrees with release source")
+              check(output, source=source, version=version)
+          PY
+
+          printf '%s\n' 'batch' 'no-tty' 'pinentry-mode error' > "$GNUPGHOME/gpg.conf"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -c gpg.format=openpgp tag -s -u "$FINGERPRINT" -m "SpareHash $TAG" "$TAG" "$GITHUB_SHA"
+
+          export GNUPGHOME="$keyrings/verify"
+          python -c 'import sys; from sparehash.app_release import APP_PUBLIC_KEY; sys.stdout.buffer.write(APP_PUBLIC_KEY)' |
+            gpg --no-options --batch --no-tty --quiet --import
+          git -c gpg.format=openpgp verify-tag --raw "$TAG" 2>&1 |
+            awk -v pin="$FINGERPRINT" '
+              $2 == "GOODSIG" { good++ }
+              $2 == "VALIDSIG" { valid++; matched = ($12 == pin) }
+              $2 ~ /^(BADSIG|ERRSIG|EXPSIG|EXPKEYSIG|REVKEYSIG|NO_PUBKEY|NODATA|FAILURE|ERROR|KEYEXPIRED|SIGEXPIRED|KEYREVOKED)$/ { bad = 1 }
+              END { exit !(good == 1 && valid == 1 && matched && !bad) }
+            ' || { echo "Tag signature did not verify against the pinned application certificate." >&2; exit 1; }
+          test "$(git rev-parse "$TAG^{commit}")" = "$GITHUB_SHA"
+
+      - name: Push signed tag and publish verified prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTPUT: ${{ steps.prepare.outputs.output }}
+        run: |
+          bash qa/check_release_available.sh
+          gh auth setup-git
+          ref="refs/tags/$TAG"
+          upstream="https://github.com/$GH_REPO.git"
+          git push "$upstream" "$ref:$ref"
+          printf -v expected '%s\t%s\n%s\t%s' "$(git rev-parse "$ref")" "$ref" "$GITHUB_SHA" "$ref^{}"
+          verify_remote_tag() {
+            local remote
+            remote=$(git ls-remote "$upstream" "$ref" "$ref^{}")
+            test "$remote" = "$expected"
+          }
+          verify_remote_tag
+
+          archive="sparehash-$VERSION-bundle-v2.tar.gz"
+          signature="$archive.asc"
+          gh release create "$TAG" --verify-tag --draft --prerelease --title "SpareHash $TAG" \
+            --target "$GITHUB_SHA" --notes-file "$OUTPUT/release-notes.md" "$OUTPUT/$archive" "$OUTPUT/$signature"
+
+          validate_release() {
+            jq -e --arg tag "$TAG" --arg archive "$archive" --arg signature "$signature" \
+              --arg archive_hash "sha256:$(sha256sum "$OUTPUT/$archive" | cut -d ' ' -f1)" \
+              --arg signature_hash "sha256:$(sha256sum "$OUTPUT/$signature" | cut -d ' ' -f1)" \
+              --argjson draft "$1" '
+                .tag_name == $tag and .draft == $draft and .prerelease == true
+                and ([.assets[] | [.name, .state, .digest]] | sort) ==
+                  ([[$archive, "uploaded", $archive_hash], [$signature, "uploaded", $signature_hash]] | sort)
+              '
+          }
+
+          draft=$(gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" |
+            jq -ce --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)] | if length == 1 then .[0] else error("Expected one release for the tag") end')
+          validate_release true <<< "$draft"
+          id=$(jq -er '.id | numbers' <<< "$draft")
+          verify_remote_tag
+          gh api --method PATCH "repos/$GH_REPO/releases/$id" -F draft=false > /dev/null
+          published=$(gh api "repos/$GH_REPO/releases/tags/$TAG")
+          validate_release false <<< "$published"
+          verify_remote_tag
+          jq -er --argjson id "$id" 'select(.id == $id) | .html_url, (.assets[].name)' <<< "$published"

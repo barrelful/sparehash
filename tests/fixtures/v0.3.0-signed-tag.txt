@@ -1,0 +1,14 @@
+object 462df892a72e5a6cc697c8efaa3df976021b5c36
+type commit
+tag v0.3.0
+tagger barrelful <unvaguely_lay@aleeas.com> 1793775029 +0000
+
+SpareHash v0.3.0 (Experimental)
+-----BEGIN PGP SIGNATURE-----
+
+iJUEABMJAB0WIQQ7pqZ/OnRNMMEXctbiuxN6aewyHwUCaurVtQAKCRDiuxN6aewy
+Hxa/AX4+RFRgMZmK2pxEAgPuzH2+2AYdOrJGjZ98y6tHINQWcxFSoytF97ctq6tp
+6iKmmQwBgNMau65/ixDGfcdV2uSbiDNqO6gIVQKmtsEFHgAa+4V+ZXmUWiM6qQj4
+OUCRFWDtBg==
+=oyQM
+-----END PGP SIGNATURE-----

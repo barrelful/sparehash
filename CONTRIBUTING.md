@@ -113,25 +113,19 @@ rejected. Update dependencies through the usual pyproject/uv.lock workflow and
 build and sign a complete new bundle. Installed machines need no Python package
 manager or dependency downloads.
 
-`sparehash/__init__.py` is the sole version source; Hatch metadata derives from it.
-From a clean exact release tag, the maintainer uses the existing Nitrokey only:
+`sparehash/__init__.py` is the sole version source. Hatch metadata and the
+release tag derive from it. The maintainer dispatches **Release** on **main**
+after configuring the protected `release` environment. The workflow reuses CI,
+then builds and signs from the exact clean commit with `qa/build_release.py`.
+It verifies the bundle before signing and pushing the tag, then verifies
+both draft assets before publishing the prerelease. See the [release notes](docs/release-0.4.0.md)
+for environment setup, the project fingerprint and manual recovery.
 
-```sh
-python3 qa/build_release.py --tag v0.3.0 --sign 23E9CE0E1C95324190571379766F2AE440E1019A
-```
-
-Before tag approval, use `--commit FULL_SOURCE_SHA` instead of `--tag`; it requires
-the full exact clean HEAD commit and creates no tag. The builder prepares stamped
-source/wheel/sdist before hardware interaction, detached-signs the complete source
-archive, then verifies against the bundled installed application trust (not a key
-exported from the signing keyring). Only the pinned primary fingerprint is accepted.
-Use normal local pinentry/touch for the card; never put a PIN in chat, command
-arguments, environment variables or evidence. If signing cannot complete, the
-prepared archive/packages remain available for an explicit local signing command.
-Publish the `bundle-v2.tar.gz` archive plus `.asc` together. Do not add a CI private key,
-keyserver lookup, unsigned bypass or candidate-provided trust. Verify production
-signatures before publication. Use a new patch version rather
-than replacing published assets/tags. See [release preparation](docs/release-0.3.0.md).
+For local builds, the builder accepts `--tag` or the full clean HEAD SHA via
+`--commit`. The latter creates no tag. Local signing uses normal pinentry.
+CI uses `--non-interactive` with its dedicated project key. The builder verifies
+the resulting archive against the public certificate and primary fingerprint
+pinned in the installed application.
 
 Application acceptance uses `qa/update_acceptance.py` in the two approved
 networkless disposable baselines, with isolated test-key source copies, the
